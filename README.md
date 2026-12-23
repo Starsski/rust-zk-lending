@@ -18,28 +18,44 @@
 ## 架构总览
 
 ```mermaid
-flowchart LR
-    subgraph Rust["Rust 链下密码学与 Prover 层"]
-        P1["point<br/>BN254 G1 标量乘法 & 大端序"]
-        P2["pointg2<br/>BN254 G2 Fp2 [c1, c0] 排布"]
-        P3["zk_lending_prover<br/>ark-groth16 R1CS 电路 & 证明生成"]
+flowchart TB
+    subgraph OffChain["1. Rust 链下密码学与 Prover 层"]
+        direction LR
+        Prover["<b>zk_lending_prover</b><br/>ark-groth16 R1CS 电路 & 证明生成"]
+        Base["<b>point / pointg2</b><br/>BN254 G1 标量乘法 & G2 Fp2 [c1, c0] 大端序"]
     end
 
-    subgraph Pipeline["自动化产物管线"]
-        VK["LendingGroth16Verifier.sol<br/>(真实 BN254 Verifying Key)"]
-        JSON["data/lending_proof_nonce*.json<br/>(Proof A, B, C + Public Inputs)"]
+    subgraph Pipeline["2. 自动化产物管线"]
+        direction LR
+        Verifier["<b>LendingGroth16Verifier.sol</b><br/>真实 BN254 Verifying Key"]
+        Proof["<b>data/lending_proof_nonce*.json</b><br/>Proof (A, B, C) + Public Inputs"]
     end
 
-    subgraph EVM["Foundry / EVM 链上验证与借贷层"]
-        LP["LendingPool.sol<br/>分级抵押风控 + Nonce 防重放"]
-        PRE["EVM 预编译合约<br/>0x06 ecAdd / 0x07 ecMul / 0x08 ecPairing"]
+    subgraph OnChain["3. Foundry / EVM 链上验证与借贷层"]
+        direction LR
+        Pool["<b>LendingPool.sol</b><br/>分级抵押风控 + Nonce 防重放"]
+        Precompile["<b>EVM 预编译合约</b><br/>0x06 ecAdd / 0x07 ecMul / 0x08 ecPairing"]
+        Pool -->|"配对验证"| Precompile
     end
 
-    P3 --> VK
-    P3 --> JSON
-    JSON --> LP
-    VK --> LP
-    LP --> PRE
+    OffChain -->|"导出验证合约 & 证明 JSON"| Pipeline
+    Pipeline -->|"部署合约 & 提交链上校验"| OnChain
+
+    classDef rustCore fill:#ffedd5,stroke:#c2410c,stroke-width:2px,color:#7c2d12
+    classDef rustSub fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#7c2d12
+    classDef artifact fill:#f0f9ff,stroke:#0284c7,stroke-width:1.5px,color:#0c4a6e
+    classDef evm fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#4c1d95
+    classDef precomp fill:#ecfdf5,stroke:#059669,stroke-width:1.5px,color:#064e3b
+
+    class Prover rustCore
+    class Base rustSub
+    class Verifier,Proof artifact
+    class Pool evm
+    class Precompile precomp
+
+    style OffChain fill:#fffaf5,stroke:#fdba74,stroke-width:1.5px,stroke-dasharray: 5 5,color:#9a3412
+    style Pipeline fill:#f8fafc,stroke:#7dd3fc,stroke-width:1.5px,stroke-dasharray: 5 5,color:#0369a1
+    style OnChain fill:#faf5ff,stroke:#c4b5fd,stroke-width:1.5px,stroke-dasharray: 5 5,color:#5b21b6
 ```
 
 ---
