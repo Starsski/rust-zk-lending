@@ -1,0 +1,12 @@
+[package]
+name = "point"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+# 以太坊通用的 BN254 椭圆曲线库
+ark-bn254 = "0.4.0"
+# Arkworks 的核心代数/有限域特征库
+ark-ec = "0.4.0"
+ark-ff = "0.4.0"
+hex = "0.4.3"

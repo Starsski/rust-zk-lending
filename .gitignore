@@ -1,0 +1,15 @@
+# Rust build artifacts
+**/target/
+**/*.rs.bk
+
+# Foundry build / cache / broadcast artifacts
+point_verifier/out/
+point_verifier/cache/
+point_verifier/broadcast/
+
+# IDE & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

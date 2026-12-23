@@ -1,0 +1,25 @@
+{
+  "a": [
+    "0x2b1252fb2f0108fcc2a3a1ef0396000a744e0edb20ea6dbbefa23fac03df76dd",
+    "0x0a7bbedca6919951c64e2d0eb2ad071a9ee6426306a8a80599063a94d472d291"
+  ],
+  "b": [
+    [
+      "0x2fcdf8040b1feacd66f5f9b7f532cf3d9a6372cf7d549f029c90bb5650658a9b",
+      "0x15a573bbd075cc9e9c4d432e44447ea1b80d5263a28acde21e7007d8255eb805"
+    ],
+    [
+      "0x2f2d977529bb940ed9a8340f433e617b34f1a974b75069fc9d8455b2a94a8dcb",
+      "0x03d41c7f88a810c9005b859ba6d815d2d0c205a87c569cdbabadb37c6cf770c4"
+    ]
+  ],
+  "c": [
+    "0x27995c689b3d4c7e76348dfafb95f929f87329e38d1922f61f87804246a99208",
+    "0x285839eefcddc704ece50b3b706737ac108eb933578f0e5a98cbed20e1736795"
+  ],
+  "inputs": [
+    "100",
+    "0",
+    "50"
+  ]
+}

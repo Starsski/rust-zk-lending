@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  rust-and-foundry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run Rust crates (point, pointg2, zk_lending_prover)
+        run: |
+          cargo run --manifest-path point/Cargo.toml
+          cargo run --manifest-path pointg2/Cargo.toml
+          cargo run --manifest-path zk_lending_prover/Cargo.toml
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Run Foundry tests
+        working-directory: point_verifier
+        run: forge test -vv

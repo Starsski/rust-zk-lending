@@ -1,0 +1,150 @@
+# Rust ZKP-EVM Lab & Privacy-Preserving DeFi Lending (`rust-zkp-evm-lab`)
+
+一个从底层密码学到链上 DeFi 应用的全栈 **Rust (`arkworks`) + Solidity (`Foundry`)** 零知识证明工程项目。
+
+项目从 BN254 椭圆曲线 G1/G2 坐标编码与以太坊预编译合约对齐出发，完整构建了 **ZK-Lending 隐私借贷全链管道**：用户在链下使用 Rust 生成真实 Groth16 零知识证明，在不暴露链下真实资产的前提下，通过以太坊 `0x06`/`0x07`/`0x08` 预编译合约完成链上验证，解锁低抵押率（110%）借款，同时通过电路级 Nonce 与借款额度强绑定彻底阻断重放攻击与参数篡改。
+
+---
+
+## 架构总览
+
+```mermaid
+flowchart LR
+    subgraph Rust["Rust 链下密码学与 Prover 层"]
+        P1["point<br/>BN254 G1 标量乘法 & 大端序"]
+        P2["pointg2<br/>BN254 G2 Fp2 [c1, c0] 排布"]
+        P3["zk_lending_prover<br/>ark-groth16 R1CS 电路 & 证明生成"]
+    end
+
+    subgraph Pipeline["自动化产物管线"]
+        VK["LendingGroth16Verifier.sol<br/>(真实 BN254 Verifying Key)"]
+        JSON["data/lending_proof_nonce*.json<br/>(Proof A, B, C + Public Inputs)"]
+    end
+
+    subgraph EVM["Foundry / EVM 链上验证与借贷层"]
+        LP["LendingPool.sol<br/>分级抵押风控 + Nonce 防重放"]
+        PRE["EVM 预编译合约<br/>0x06 ecAdd / 0x07 ecMul / 0x08 ecPairing"]
+    end
+
+    P3 --> VK
+    P3 --> JSON
+    JSON --> LP
+    VK --> LP
+    LP --> PRE
+```
+
+---
+
+## 目录结构
+
+```text
+.
+├── point/                         # [Rust] BN254 G1 生成元标量乘法与 EVM 大端序 Hex 编码
+├── pointg2/                       # [Rust] BN254 G2 复数扩域 (Fp2) 点运算与 EIP-197 [c1, c0] 对齐
+├── zk_lending_prover/             # [Rust] Groth16 隐私借贷资格电路、Prover 及合约/JSON 自动导出器
+│   ├── Cargo.toml
+│   └── src/main.rs
+└── point_verifier/                # [Foundry] 链上验证器、隐私借贷池、测试套件与 Anvil 部署脚本
+    ├── foundry.toml               # 开启 via_ir + optimizer + data/ 读取权限
+    ├── src/
+    │   ├── Verifier.sol               # 底层 Yul memory-safe 汇编 0x08 配对教学合约
+    │   ├── LendingGroth16Verifier.sol # Rust 自动导出的真实 BN254 Groth16 链上验证合约
+    │   └── LendingPool.sol            # 分级抵押 DeFi 借贷池 (NONE 150% / ZK-PREMIUM 110%)
+    ├── test/
+    │   ├── Counter.t.sol              # EVM 0x07 ecMul 与 Rust G1 运算精确一致性校验
+    │   ├── g2Test.t.sol               # Proof JSON 读取与 0x08 配对管线联调测试
+    │   └── LendingPool.t.sol          # ZK-Lending 全链路 5 场景测试（正常借款/重放拦截/篡改拦截/风控）
+    ├── script/
+    │   ├── DeployAndVerify.s.sol      # Anvil 基础验证器部署脚本
+    │   ├── NewdataTest.s.sol          # 已部署合约新数据调用脚本
+    │   └── DeployLending.s.sol        # Anvil 一键部署 ZK-Lending 并完成首笔真实链上借款
+    └── data/
+        ├── proof.json
+        ├── proof_new.json
+        ├── lending_proof_nonce0.json  # Nonce=0 真实 Groth16 证明
+        └── lending_proof_nonce1.json  # Nonce=1 真实 Groth16 证明
+```
+
+---
+
+## 核心技术亮点
+
+### 1. 底层密码学与 EVM 内存对齐 (`point` & `pointg2`)
+- **G1 坐标大端序对齐**：将 CPU 小端序蒙哥马利表示的 256-bit 有限域元素转换为 EVM 可直接读取的大端序 32-byte Hex，并在 `test/Counter.t.sol` 中通过调用 `0x07` (`ecMul`) 预编译合约完成逐比特一致性验证。
+- **G2 扩域 `Fp2` 顺序处理**：严格遵循以太坊 EIP-197 规范，将 `ark-bn254` 中 `G2Affine` 的 `(c0, c1)` 重排为 `[c1(虚部), c0(实部)]`。
+
+### 2. ZK-Lending R1CS 隐私电路 (`zk_lending_prover`)
+电路 `LendingEligibilityCircuit` 在不泄露用户链下真实资产 `offchain_assets` 与私钥 `user_secret` 的前提下证明：
+1. **偿付能力与防下溢范围证明**：证明 `surplus = offchain_assets - min_threshold`，并将 `surplus` 拆解为 32 个布尔位（`b_i * b_i = b_i` 且 $\sum b_i \cdot 2^i = \text{surplus}$），严格确保 `offchain_assets >= min_threshold`，杜绝有限域回绕作弊。
+2. **防重放与防篡改绑定**：将公开输入 `[min_threshold, nonce, borrow_amount]` 绑定进乘法约束 `(user_secret + nonce) * (borrow_amount + 1) = binding_tag`，确保证明与当前账户 `nonce` 及本次借款额度唯一对应。
+
+### 3. 链上分级风控借贷池 (`LendingPool.sol`)
+- **双通道抵押率**：
+  - `NONE`（匿名标准通道）：无需 ZK 证明，最低抵押率 **150%**（`borrowStandard`）。
+  - `PREMIUM`（ZK 隐私认证通道）：通过 `LendingGroth16Verifier.verifyProof` 链上验证后，最低抵押率降至 **110%**（`borrowWithZkProof`）。
+- **防重放机制**：每笔借款成功后账户 `nonce` 自动递增；黑客若重放旧证明，链上构造的 `publicInputs` 与旧证明不匹配，`0x08` (`ecPairing`) 直接返回失败并回滚交易。
+
+---
+
+## 快速开始
+
+### 环境依赖
+- [Rust & Cargo](https://rustup.rs/)
+- [Foundry (`forge`, `anvil`, `cast`)](https://book.getfoundry.sh/getting-started/installation)
+
+### 1. 克隆仓库（含 `forge-std` 子模块）
+```bash
+git clone --recursive https://github.com/Starsski/rust-zkp-evm-lab.git
+cd rust-zkp-evm-lab
+```
+> 若未使用 `--recursive`，可在 `point_verifier` 目录下执行 `forge install`。
+
+### 2. 运行 Rust 基础密码学示例
+```bash
+cargo run --manifest-path point/Cargo.toml
+cargo run --manifest-path pointg2/Cargo.toml
+```
+
+### 3. 运行 Rust ZK-Lending Prover（重新生成 VK 合约与真实 Proof JSON）
+```bash
+cargo run --manifest-path zk_lending_prover/Cargo.toml
+```
+运行后将自动完成 BN254 Trusted Setup、本地验证，并刷新：
+- `point_verifier/src/LendingGroth16Verifier.sol`
+- `point_verifier/data/lending_proof_nonce0.json`
+- `point_verifier/data/lending_proof_nonce1.json`
+
+### 4. 运行 Foundry 全栈测试套件
+```bash
+cd point_verifier
+forge test -vv
+```
+
+预期通过全部 3 个测试套件（5 个测试用例）：
+
+| 测试用例 | 验证内容 |
+| :--- | :--- |
+| `PointTest::test_compare_with_rust` | EVM `0x07` (`ecMul`) 与 Rust G1 标量乘法输出完全一致 |
+| `G2Test::test_final_verification_pipeline` | JSON 数据管线与 `Groth16Verifier` Yul 汇编调用联调 |
+| `LendingPoolTest::test_FullZkLendingPipelineAndReplayProtection` | 真实 Groth16 借款（Nonce 0）→ 重放攻击拦截 → 更新 Nonce 1 二次借款 |
+| `LendingPoolTest::test_TamperedBorrowAmountRejected` | 篡改借款金额（50 → 60）被链上 `ecPairing` 拦截 |
+| `LendingPoolTest::test_StandardTierRiskControl` | 匿名标准通道 150% 抵押率风控与正常还款 |
+
+### 5. 本地 Anvil 链上部署与实测
+终端 1 启动本地节点：
+```bash
+anvil
+```
+终端 2 广播部署 `LendingGroth16Verifier` 与 `LendingPool` 并执行首笔 ZK 借款：
+```bash
+cd point_verifier
+forge script script/DeployLending.s.sol:DeployLendingScript --rpc-url http://127.0.0.1:8545 --broadcast
+```
+
+---
+
+## 安全说明
+- `zk_lending_prover` 中使用了确定性随机种子（`StdRng::seed_from_u64`）与 `DeployLending.s.sol` 中的 Anvil 默认测试私钥，**仅用于教学与本地测试复现**，切勿直接用于生产环境或主网资产。
+
+## License
+MIT
