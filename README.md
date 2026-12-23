@@ -1,6 +1,15 @@
-# Rust ZKP-EVM Lab & Privacy-Preserving DeFi Lending (`rust-zkp-evm-lab`)
+# rust-zk-lending
 
-一个从底层密码学到链上 DeFi 应用的全栈 **Rust (`arkworks`) + Solidity (`Foundry`)** 零知识证明工程项目。
+> **Privacy-preserving on-chain lending protocol built with Rust, ZKP & EVM.**  
+> **基于 Rust、零知识证明与 EVM 的隐私保护链上借贷协议。**
+
+[![CI](https://github.com/Starsski/rust-zk-lending/actions/workflows/ci.yml/badge.svg)](https://github.com/Starsski/rust-zk-lending/actions/workflows/ci.yml)
+![Rust](https://img.shields.io/badge/Rust-arkworks%20BN254-orange?logo=rust)
+![Solidity](https://img.shields.io/badge/Solidity-0.8.28%20%7C%20Foundry-363636?logo=solidity)
+![ZKP](https://img.shields.io/badge/ZKP-Groth16%20%7C%20EIP--197-blue)
+![License: MIT](https://img.shields.io/badge/License-MIT-green)
+
+一个从底层密码学到链上 DeFi 应用的全栈 **Rust (`arkworks`) + Solidity (`Foundry`)** 零知识证明借贷协议工程实现。
 
 项目从 BN254 椭圆曲线 G1/G2 坐标编码与以太坊预编译合约对齐出发，完整构建了 **ZK-Lending 隐私借贷全链管道**：用户在链下使用 Rust 生成真实 Groth16 零知识证明，在不暴露链下真实资产的前提下，通过以太坊 `0x06`/`0x07`/`0x08` 预编译合约完成链上验证，解锁低抵押率（110%）借款，同时通过电路级 Nonce 与借款额度强绑定彻底阻断重放攻击与参数篡改。
 
@@ -92,12 +101,11 @@ flowchart LR
 - [Rust & Cargo](https://rustup.rs/)
 - [Foundry (`forge`, `anvil`, `cast`)](https://book.getfoundry.sh/getting-started/installation)
 
-### 1. 克隆仓库（含 `forge-std` 子模块）
+### 1. 克隆仓库
 ```bash
-git clone --recursive https://github.com/Starsski/rust-zkp-evm-lab.git
-cd rust-zkp-evm-lab
+git clone https://github.com/Starsski/rust-zk-lending.git
+cd rust-zk-lending
 ```
-> 若未使用 `--recursive`，可在 `point_verifier` 目录下执行 `forge install`。
 
 ### 2. 运行 Rust 基础密码学示例
 ```bash
